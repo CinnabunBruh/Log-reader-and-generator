@@ -21,15 +21,33 @@ struct LogEntry {
     string message;  // "Server started"
 };
 
+// Прибирає пробіли, табуляції та символ повернення каретки на початку і в кінці рядка.
+string trim(const string& s) {
+    size_t start = s.find_first_not_of(" \t\r");  // перший "не пробіл"
+    if (start == string::npos) {
+        return "";  // у рядку тільки пробіли або він порожній
+    }
+    size_t end = s.find_last_not_of(" \t\r");     // останній "не пробіл"
+    return s.substr(start, end - start + 1);      // (звідки, скільки символів)
+}
+
 // Розбирає один рядок файлу на LogEntry.
+// Якщо рядок не схожий на лог, поля залишаються порожніми.
 LogEntry parseLine(const string& line) {
     LogEntry entry;
-    // TODO 1: розділи line по символу '|'.
-    // Підказки:
-    //  - line.find('|') повертає позицію першого '|' (або string::npos, якщо нема)
-    //  - line.substr(початок, довжина) відрізає шматок рядка
-    //  - знайди першу '|' і другу '|', відріж три частини
-    //  - у частин будуть зайві пробіли по краях - обріж їх (напиши функцію trim)
+
+    size_t first = line.find('|');  // позиція першої риски
+    if (first == string::npos) {
+        return entry;
+    }
+    size_t second = line.find('|', first + 1);  // шукаємо вже після першої
+    if (second == string::npos) {
+        return entry;
+    }
+
+    entry.time = trim(line.substr(0, first));
+    entry.level = trim(line.substr(first + 1, second - first - 1));
+    entry.message = trim(line.substr(second + 1));  // до кінця рядка
     return entry;
 }
 
@@ -43,17 +61,23 @@ vector<LogEntry> readFile(const string& filename) {
     }
 
     string line;
-    // TODO 2: читай файл рядок за рядком: while (getline(file, line)) { ... }
-    // Для кожного непорожнього рядка виклич parseLine і додай результат
-    // у entries через entries.push_back(...).
+    while (getline(file, line)) {  // false, коли рядки закінчились
+        LogEntry entry = parseLine(line);
+        if (entry.time.empty()) {
+            continue;  // порожній або зіпсований рядок пропускаємо
+        }
+        entries.push_back(entry);
+    }
 
     return entries;
 }
 
 // Виводить записи на екран.
 void printEntries(const vector<LogEntry>& entries) {
-    // TODO 3: пройдись по entries (for (const LogEntry& e : entries))
-    // і виведи time, level, message в одному рядку.
+    // const & - не копіюємо запис і не змінюємо його
+    for (const LogEntry& e : entries) {
+        cout << e.time << " | " << e.level << " | " << e.message << '\n';
+    }
 }
 
 // Сортування. Приклад як сортувати за часом - решту зроби за аналогією.
@@ -66,15 +90,28 @@ void sortByTime(vector<LogEntry>& entries) {
          });
 }
 
+// Перетворює рівень на число: чим менше число, тим важливіший запис.
+int levelRank(const string& level) {
+    if (level == "ERROR") return 0;
+    if (level == "WARNING") return 1;
+    if (level == "INFO") return 2;
+    if (level == "DEBUG") return 3;
+    return 4;  // невідомий рівень - в самий кінець
+}
+
+// stable_sort - як sort, але однакові елементи зберігають свій порядок.
 void sortByLevel(vector<LogEntry>& entries) {
-    // TODO 4: за аналогією з sortByTime, але порівнюй a.level і b.level.
-    // Бонус: щоб порядок був не алфавітний, а за важливістю
-    // (ERROR > WARNING > INFO > DEBUG), напиши функцію, що перетворює
-    // level на число, і порівнюй числа.
+    stable_sort(entries.begin(), entries.end(),
+                [](const LogEntry& a, const LogEntry& b) {
+                    return levelRank(a.level) < levelRank(b.level);
+                });
 }
 
 void sortByMessage(vector<LogEntry>& entries) {
-    // TODO 5: те саме для message.
+    stable_sort(entries.begin(), entries.end(),
+                [](const LogEntry& a, const LogEntry& b) {
+                    return a.message < b.message;  // за алфавітом
+                });
 }
 
 int main() {
@@ -94,10 +131,35 @@ int main() {
              << "4 - показати як є\n"
              << "0 - вихід\n"
              << "Ваш вибір: ";
-        cin >> choice;
+        // Якщо ввели не число (наприклад, букву), cin "ламається",
+        // і без цієї перевірки меню крутилося б без зупинки.
+        if (!(cin >> choice)) {
+            break;
+        }
 
-        // TODO 6: залежно від choice виклич потрібну функцію сортування
-        // (switch або if / else if), а потім printEntries(entries).
+        // break всередині switch виходить лише зі switch, а не з while
+        switch (choice) {
+            case 1:
+                sortByTime(entries);
+                printEntries(entries);
+                break;
+            case 2:
+                sortByLevel(entries);
+                printEntries(entries);
+                break;
+            case 3:
+                sortByMessage(entries);
+                printEntries(entries);
+                break;
+            case 4:
+                entries = readFile("log.txt");  // перечитуємо - початковий порядок
+                printEntries(entries);
+                break;
+            case 0:
+                break;
+            default:
+                cout << "Немає такого пункту\n";
+        }
     }
 
     return 0;
